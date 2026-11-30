@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Caja Rápida">
+  <meta name="theme-color" content="#4f46e5">
+  <title>Registro de Ventas y Cuadre de Caja (Bs)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+    /* Ocultar flechas en inputs numéricos */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+    .safe-bottom {
+      padding-bottom: env(safe-area-inset-bottom, 16px);
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.95); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.18s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col selection:bg-indigo-100">
+
+  <!-- Notificación Toast Flotante -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-3 w-[92%] max-w-md">
+    <div id="toast-inner" class="bg-slate-900 text-white px-4 py-3.5 rounded-2xl shadow-xl flex items-center gap-3 border border-slate-700/80">
+      <span id="toast-icon" class="text-xl shrink-0">✅</span>
+      <div class="flex-1 min-w-0">
+        <p id="toast-title" class="font-bold text-sm leading-tight">Venta registrada</p>
+        <p id="toast-sub" class="text-xs text-slate-300 truncate mt-0.5"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Confirmación Personalizado (Sin alert/confirm nativos) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-pop border border-slate-100">
+      <div id="modal-icon-wrap" class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mb-4">
+        ⚠️
+      </div>
+      <h3 id="modal-title" class="text-lg font-extrabold text-slate-900">¿Confirmar acción?</h3>
+      <p id="modal-desc" class="text-sm text-slate-600 mt-1.5 leading-relaxed">Esta acción no se puede deshacer.</p>
+      <div class="grid grid-cols-2 gap-3 mt-6">
+        <button type="button" onclick="closeConfirmModal()" class="py-3 px-4 rounded-2xl font-bold text-sm bg-slate-100 text-slate-700 active:bg-slate-200 transition">
+          Cancelar
+        </button>
+        <button type="button" id="modal-confirm-btn" class="py-3 px-4 rounded-2xl font-bold text-sm bg-rose-600 text-white active:bg-rose-700 shadow-md shadow-rose-600/20 transition">
+          Sí, continuar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Encabezado Compacto -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-base shadow-sm">
+          Bs
+        </div>
+        <div>
+          <h1 class="font-extrabold text-base text-slate-900 leading-tight">Caja Rápida</h1>
+          <p id="header-date" class="text-[11px] font-medium text-slate-500 capitalize"></p>
+        </div>
+      </div>
+      <!-- Indicador rápido del total acumulado -->
+      <button type="button" onclick="switchTab('cuadre')" class="bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl text-right active:scale-95 transition">
+        <span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">Caja Hoy</span>
+        <span id="header-total-bs" class="font-extrabold text-sm text-emerald-900">0,00 Bs</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Contenedor Principal -->
+  <main class="flex-1 max-w-lg w-full mx-auto px-3.5 pt-4 pb-28">
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA 1: REGISTRAR VENTA                 -->
+    <!-- ========================================== -->
+    <section id="tab-registrar" class="space-y-4">
+
+      <!-- Paso 1: Producto / Servicio -->
+      <div class="bg-white p-4 rounded-3xl shadow-xs border border-slate-200/80">
+        <div class="flex items-center justify-between mb-3">
+          <label class="text-xs font-extrabold uppercase tracking-wider text-slate-500">1. Producto / Servicio</label>
+          <span id="selected-unit-price-badge" class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full">0,00 Bs c/u</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5" id="product-grid">
+          <!-- Perro caliente -->
+          <button type="button" data-product="Perro caliente" onclick="selectProduct('Perro caliente')"
+            class="product-btn flex flex-col items-center justify-center p-3.5 rounded-2xl border-2 border-slate-200 bg-slate-50/60 text-slate-800 transition active:scale-[0.98] min-h-[92px]">
+            <span class="text-3xl mb-1.5" aria-hidden="true">🌭</span>
+            <span class="font-bold text-sm leading-tight text-center">Perro caliente</span>
+            <span class="text-[11px] font-semibold text-slate-500 mt-0.5" data-price-label="Perro caliente">0,00 Bs</span>
+          </button>
+
+          <!-- Algodón de azúcar -->
+          <button type="button" data-product="Algodón de azúcar" onclick="selectProduct('Algodón de azúcar')"
+            class="product-btn flex flex-col items-center justify-center p-3.5 rounded-2xl border-2 border-slate-200 bg-slate-50/60 text-slate-800 transition active:scale-[0.98] min-h-[92px]">
+            <span class="text-3xl mb-1.5" aria-hidden="true">🍭</span>
+            <span class="font-bold text-sm leading-tight text-center">Algodón de azúcar</span>
+            <span class="text-[11px] font-semibold text-slate-500 mt-0.5" data-price-label="Algodón de azúcar">0,00 Bs</span>
+          </button>
+
+          <!-- Cotufa -->
+          <button type="button" data-product="Cotufa" onclick="selectProduct('Cotufa')"
+            class="product-btn flex flex-col items-center justify-center p-3.5 rounded-2xl border-2 border-slate-200 bg-slate-50/60 text-slate-800 transition active:scale-[0.98] min-h-[92px]">
+            <span class="text-3xl mb-1.5" aria-hidden="true">🍿</span>
+            <span class="font-bold text-sm leading-tight text-center">Cotufa</span>
+            <span class="text-[11px] font-semibold text-slate-500 mt-0.5" data-price-label="Cotufa">0,00 Bs</span>
+          </button>
+
+          <!-- Colchón inflable -->
+          <button type="button" data-product="Colchón inflable" onclick="selectProduct('Colchón inflable')"
+            class="product-btn flex flex-col items-center justify-center p-3.5 rounded-2xl border-2 border-slate-200 bg-slate-50/60 text-slate-800 transition active:scale-[0.98] min-h-[92px]">
+            <span class="text-3xl mb-1.5" aria-hidden="true">🎪</span>
+            <span class="font-bold text-sm leading-tight text-center">Colchón inflable</span>
+            <span class="text-[11px] font-semibold text-slate-500 mt-0.5" data-price-label="Colchón inflable">0,00 Bs</span>
+          </button>
+        </div>
+
+        <!-- Etiquetas rápidas exclusivas para Colchón Inflable -->
+        <div id="colchon-tags-box" class="hidden mt-3 pt-3 border-t border-slate-100 animate-pop">
+          <p class="text-[11px] font-bold text-indigo-700 mb-2">⏱️ Tiempo de turno (toca para agregar):</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="setQuickObs('10 min')" class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 font-bold text-xs border border-indigo-200 active:bg-indigo-600 active:text-white transition">
+              + 10 min
+            </button>
+            <button type="button" onclick="setQuickObs('15 min')" class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 font-bold text-xs border border-indigo-200 active:bg-indigo-600 active:text-white transition">
+              + 15 min
+            </button>
+            <button type="button" onclick="setQuickObs('Pase libre')" class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 font-bold text-xs border border-indigo-200 active:bg-indigo-600 active:text-white transition">
+              + Pase libre
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Paso 2: Cantidad y Precio -->
+      <div class="bg-white p-4 rounded-3xl shadow-xs border border-slate-200/80 space-y-4">
+        <div>
+          <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">2. Cantidad</label>
+          <!-- Controles - / + y display grande -->
+          <div class="flex items-center gap-2.5">
+            <button type="button" onclick="changeQty(-1)" aria-label="Restar cantidad"
+              class="w-14 h-14 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-800 font-black text-2xl flex items-center justify-center transition shrink-0">
+              −
+            </button>
+            <div class="flex-1 h-14 rounded-2xl bg-slate-50 border-2 border-slate-200 flex items-center justify-center">
+              <input type="number" id="qty-input" value="1" min="1" max="999" inputmode="numeric"
+                oninput="onQtyInputChange()"
+                class="w-full text-center font-black text-2xl text-slate-900 bg-transparent focus:outline-none">
+            </div>
+            <button type="button" onclick="changeQty(1)" aria-label="Sumar cantidad"
+              class="w-14 h-14 rounded-2xl bg-indigo-100 hover:bg-indigo-200 active:bg-indigo-300 text-indigo-800 font-black text-2xl flex items-center justify-center transition shrink-0">
+              +
+            </button>
+          </div>
+
+          <!-- Botones rápidos 1, 2, 3, 4, 5 -->
+          <div class="grid grid-cols-5 gap-2 mt-2.5">
+            <button type="button" onclick="setQty(1)" class="quick-qty-btn py-2.5 rounded-xl font-extrabold text-sm bg-slate-100 text-slate-700 active:scale-95 transition" data-qty="1">1</button>
+            <button type="button" onclick="setQty(2)" class="quick-qty-btn py-2.5 rounded-xl font-extrabold text-sm bg-slate-100 text-slate-700 active:scale-95 transition" data-qty="2">2</button>
+            <button type="button" onclick="setQty(3)" class="quick-qty-btn py-2.5 rounded-xl font-extrabold text-sm bg-slate-100 text-slate-700 active:scale-95 transition" data-qty="3">3</button>
+            <button type="button" onclick="setQty(4)" class="quick-qty-btn py-2.5 rounded-xl font-extrabold text-sm bg-slate-100 text-slate-700 active:scale-95 transition" data-qty="4">4</button>
+            <button type="button" onclick="setQty(5)" class="quick-qty-btn py-2.5 rounded-xl font-extrabold text-sm bg-slate-100 text-slate-700 active:scale-95 transition" data-qty="5">5</button>
+          </div>
+        </div>
+
+        <!-- Precio Unitario y Total en Tiempo Real -->
+        <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100 items-stretch">
+          <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200">
+            <label for="unit-price-input" class="block text-[11px] font-bold text-slate-500 mb-1">Precio Unit. (Bs)</label>
+            <div class="flex items-center">
+              <input type="number" id="unit-price-input" step="0.01" min="0" inputmode="decimal" placeholder="0.00"
+                oninput="recalculateTotal()"
+                class="w-full font-extrabold text-lg text-slate-900 bg-transparent focus:outline-none">
+              <span class="text-xs font-bold text-slate-400 ml-1">Bs</span>
+            </div>
+          </div>
+
+          <div class="bg-indigo-600 text-white p-3 rounded-2xl flex flex-col justify-center shadow-sm">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">Total a Cobrar</span>
+            <span id="live-total-display" class="font-black text-xl leading-tight mt-0.5 truncate">0,00 Bs</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Paso 3: Método de Pago y Referencia -->
+      <div class="bg-white p-4 rounded-3xl shadow-xs border border-slate-200/80 space-y-4">
+        <div>
+          <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">3. Método de Pago</label>
+          <div class="grid grid-cols-3 gap-2">
+            <!-- Efectivo (Verde) -->
+            <button type="button" data-payment="Efectivo" onclick="selectPayment('Efectivo')"
+              class="payment-btn flex flex-col items-center justify-center py-3.5 px-2 rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-700 transition active:scale-[0.97]">
+              <span class="text-2xl mb-1">💵</span>
+              <span class="font-extrabold text-xs">Efectivo</span>
+            </button>
+
+            <!-- Punto de Venta (Ámbar/Naranja) -->
+            <button type="button" data-payment="Punto de Venta" onclick="selectPayment('Punto de Venta')"
+              class="payment-btn flex flex-col items-center justify-center py-3.5 px-2 rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-700 transition active:scale-[0.97]">
+              <span class="text-2xl mb-1">💳</span>
+              <span class="font-extrabold text-xs text-center leading-tight">Punto Venta</span>
+            </button>
+
+            <!-- Pago Móvil (Azul) -->
+            <button type="button" data-payment="Pago Móvil" onclick="selectPayment('Pago Móvil')"
+              class="payment-btn flex flex-col items-center justify-center py-3.5 px-2 rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-700 transition active:scale-[0.97]">
+              <span class="text-2xl mb-1">📲</span>
+              <span class="font-extrabold text-xs text-center leading-tight">Pago Móvil</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Campo Referencia / Observación -->
+        <div>
+          <label for="obs-input" class="block text-xs font-bold text-slate-600 mb-1.5">
+            Referencia / Observación <span class="text-slate-400 font-normal">(Opcional)</span>
+          </label>
+          <input type="text" id="obs-input" placeholder="Ej. Ref 4589, Lote 12, Niño gorra roja..."
+            class="w-full px-3.5 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition">
+        </div>
+      </div>
+
+      <!-- Botón Principal de Registro -->
+      <button type="button" onclick="registerSale()"
+        class="w-full py-4 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 active:scale-[0.99] text-white font-black text-base shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2.5 transition">
+        <span>✓ Registrar Venta</span>
+        <span id="submit-btn-amount" class="bg-emerald-800/40 px-2.5 py-0.5 rounded-lg text-sm font-extrabold">0,00 Bs</span>
+      </button>
+
+    </section>
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA 2: CUADRE DEL DÍA                  -->
+    <!-- ========================================== -->
+    <section id="tab-cuadre" class="hidden space-y-4">
+
+      <!-- Tarjeta Principal: Total General -->
+      <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white p-5 rounded-3xl shadow-lg">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-wider text-indigo-300">Total General Recaudado</p>
+            <p id="cuadre-grand-total" class="text-3xl font-black tracking-tight mt-1">0,00 Bs</p>
+          </div>
+          <div class="bg-white/10 backdrop-blur-xs px-3 py-1.5 rounded-2xl text-right">
+            <span id="cuadre-total-units" class="block text-lg font-extrabold leading-none">0</span>
+            <span class="text-[10px] text-slate-300 font-semibold">unid / turnos</span>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-300">
+          <span id="cuadre-tx-count">0 ventas registradas hoy</span>
+          <span class="text-emerald-400 font-bold">● Cuadre en vivo</span>
+        </div>
+      </div>
+
+      <!-- Desglose por Método de Pago -->
+      <div class="bg-white p-4 rounded-3xl shadow-xs border border-slate-200/80 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Por Método de Pago</h2>
+          <button type="button" onclick="copyWhatsAppSummary()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 active:scale-95 font-bold text-xs border border-emerald-200 transition">
+            <span>📋 Copiar para WhatsApp</span>
+          </button>
+        </div>
+
+        <div id="cuadre-payments-list" class="space-y-3">
+          <!-- Renderizado dinámico por JS -->
+        </div>
+      </div>
+
+      <!-- Desglose por Producto / Servicio -->
+      <div class="bg-white p-4 rounded-3xl shadow-xs border border-slate-200/80 space-y-3.5">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Por Producto / Servicio</h2>
+        <div id="cuadre-products-list" class="space-y-3.5">
+          <!-- Renderizado dinámico por JS -->
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA 3: HISTORIAL Y PRECIOS             -->
+    <!-- ========================================== -->
+    <section id="tab-historial" class="hidden space-y-4">
+
+      <!-- Acciones de Exportación y Cierre -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" onclick="exportToCSV()"
+          class="py-3.5 px-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition">
+          <span>📥 Exportar Excel (.csv)</span>
+        </button>
+        <button type="button" onclick="confirmClearDay()"
+          class="py-3.5 px-3 rounded-2xl bg-rose-50 hover:bg-rose-100 active:scale-[0.98] text-rose-700 border border-rose-200 font-bold text-xs flex items-center justify-center gap-2 transition">
+          <span>🗑️ Cerrar / Limpiar Día</span>
+        </button>
+      </div>
+
+      <!-- Configuración de Precios Referenciales -->
+      <div class="bg-white p-4 rounded-3xl shadow-xs border border-slate-200/80">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Lista de Precios (Bs)</h2>
+            <p class="text-[11px] text-slate-400">Se guardan automáticamente al escribir</p>
+          </div>
+          <span class="text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">Auto-guardado</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5" id="prices-config-grid">
+          <!-- Perro caliente -->
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
+            <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+              <span>🌭</span> Perro caliente
+            </label>
+            <div class="flex items-center bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
+              <input type="number" step="0.01" min="0" inputmode="decimal" data-price-config="Perro caliente"
+                oninput="updateSavedPrice('Perro caliente', this.value)"
+                class="w-full font-extrabold text-sm text-slate-900 focus:outline-none">
+              <span class="text-xs font-bold text-slate-400 ml-1">Bs</span>
+            </div>
+          </div>
+
+          <!-- Algodón de azúcar -->
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
+            <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+              <span>🍭</span> Algodón azúcar
+            </label>
+            <div class="flex items-center bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
+              <input type="number" step="0.01" min="0" inputmode="decimal" data-price-config="Algodón de azúcar"
+                oninput="updateSavedPrice('Algodón de azúcar', this.value)"
+                class="w-full font-extrabold text-sm text-slate-900 focus:outline-none">
+              <span class="text-xs font-bold text-slate-400 ml-1">Bs</span>
+            </div>
+          </div>
+
+          <!-- Cotufa -->
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
+            <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+              <span>🍿</span> Cotufa
+            </label>
+            <div class="flex items-center bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
+              <input type="number" step="0.01" min="0" inputmode="decimal" data-price-config="Cotufa"
+                oninput="updateSavedPrice('Cotufa', this.value)"
+                class="w-full font-extrabold text-sm text-slate-900 focus:outline-none">
+              <span class="text-xs font-bold text-slate-400 ml-1">Bs</span>
+            </div>
+          </div>
+
+          <!-- Colchón inflable -->
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
+            <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+              <span>🎪</span> Colchón inflable
+            </label>
+            <div class="flex items-center bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
+              <input type="number" step="0.01" min="0" inputmode="decimal" data-price-config="Colchón inflable"
+                oninput="updateSavedPrice('Colchón inflable', this.value)"
+                class="w-full font-extrabold text-sm text-slate-900 focus:outline-none">
+              <span class="text-xs font-bold text-slate-400 ml-1">Bs</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Historial Cronológico de Ventas -->
+      <div class="bg-white p-4 rounded-3xl shadow-xs border border-slate-200/80">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Ventas de Hoy</h2>
+          <span id="history-count-badge" class="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">0</span>
+        </div>
+
+        <div id="sales-history-list" class="space-y-2.5">
+          <!-- Renderizado dinámico por JS -->
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Barra de Navegación Inferior Móvil -->
+  <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 safe-bottom shadow-[0_-4px_20px_rgba(15,23,42,0.05)]">
+    <div class="max-w-lg mx-auto grid grid-cols-3">
+      <button type="button" onclick="switchTab('registrar')" id="nav-registrar"
+        class="nav-btn py-2.5 px-2 flex flex-col items-center justify-center gap-1 text-indigo-600 font-extrabold transition">
+        <span class="text-xl leading-none">➕</span>
+        <span class="text-[11px]">Registrar Venta</span>
+      </button>
+
+      <button type="button" onclick="switchTab('cuadre')" id="nav-cuadre"
+        class="nav-btn py-2.5 px-2 flex flex-col items-center justify-center gap-1 text-slate-500 font-semibold transition">
+        <span class="text-xl leading-none">📊</span>
+        <span class="text-[11px]">Cuadre del Día</span>
+      </button>
+
+      <button type="button" onclick="switchTab('historial')" id="nav-historial"
+        class="nav-btn py-2.5 px-2 flex flex-col items-center justify-center gap-1 text-slate-500 font-semibold transition relative">
+        <span class="text-xl leading-none">🧾</span>
+        <span class="text-[11px]">Historial y Precios</span>
+        <span id="nav-badge-count" class="hidden absolute top-1.5 right-6 bg-indigo-600 text-white text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">0</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    // =========================================================================
+    // CONSTANTES Y ESTADO INICIAL
+    // =========================================================================
+    const STORAGE_KEYS = {
+      SALES: 'caja_rapida_ventas_v1',
+      PRICES: 'caja_rapida_precios_v1'
+    };
+
+    const PRODUCTS_META = {
+      'Perro caliente': { icon: '🌭', color: 'bg-amber-500' },
+      'Algodón de azúcar': { icon: '🍭', color: 'bg-pink-500' },
+      'Cotufa': { icon: '🍿', color: 'bg-yellow-500' },
+      'Colchón inflable': { icon: '🎪', color: 'bg-indigo-500' }
+    };
+
+    const PAYMENTS_META = {
+      'Efectivo': {
+        icon: '💵',
+        barColor: 'bg-emerald-500',
+        badgeBg: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        activeClass: 'border-emerald-600 bg-emerald-50 text-emerald-900 shadow-xs'
+      },
+      'Punto de Venta': {
+        icon: '💳',
+        barColor: 'bg-amber-500',
+        badgeBg: 'bg-amber-100 text-amber-800 border-amber-200',
+        activeClass: 'border-amber-500 bg-amber-50 text-amber-900 shadow-xs'
+      },
+      'Pago Móvil': {
+        icon: '📲',
+        barColor: 'bg-blue-600',
+        badgeBg: 'bg-blue-100 text-blue-800 border-blue-200',
+        activeClass: 'border-blue-600 bg-blue-50 text-blue-900 shadow-xs'
+      }
+    };
+
+    const DEFAULT_PRICES = {
+      'Perro caliente': 150,
+      'Algodón de azúcar': 100,
+      'Cotufa': 120,
+      'Colchón inflable': 200
+    };
+
+    let state = {
+      sales: [],
+      prices: { ...DEFAULT_PRICES },
+      selectedProduct: 'Perro caliente',
+      quantity: 1,
+      selectedPayment: 'Efectivo',
+      activeTab: 'registrar'
+    };
+
+    let toastTimeout = null;
+    let pendingModalAction = null;
+
+    // =========================================================================
+    // UTILIDADES DE FORMATO Y PERSISTENCIA
+    // =========================================================================
+    function formatBs(amount) {
+      const num = Number(amount) || 0;
+      return num.toLocaleString('es-VE', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }) + ' Bs';
+    }
+
+    function formatNumberClean(amount) {
+      const num = Number(amount) || 0;
+      return num.toLocaleString('es-VE', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function loadState() {
+      try {
+        const savedSales = localStorage.getItem(STORAGE_KEYS.SALES);
+        const savedPrices = localStorage.getItem(STORAGE_KEYS.PRICES);
+        if (savedSales) {
+          state.sales = JSON.parse(savedSales);
+        }
+        if (savedPrices) {
+          state.prices = { ...DEFAULT_PRICES, ...JSON.parse(savedPrices) };
+        }
+      } catch (e) {
+        console.error('Error cargando datos locales:', e);
+      }
+    }
+
+    function saveSales() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.SALES, JSON.stringify(state.sales));
+      } catch (e) {
+        console.error('Error guardando ventas:', e);
+      }
+    }
+
+    function savePrices() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.PRICES, JSON.stringify(state.prices));
+      } catch (e) {
+        console.error('Error guardando precios:', e);
+      }
+    }
+
+    function escapeHTML(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // NOTIFICACIONES TOAST Y MODAL
+    // =========================================================================
+    function showToast(title, sub = '', icon = '✅') {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-title').textContent = title;
+      document.getElementById('toast-sub').textContent = sub;
+      document.getElementById('toast-icon').textContent = icon;
+
+      toast.classList.remove('opacity-0', '-translate-y-3');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-3');
+      }, 2600);
+    }
+
+    function openConfirmModal(title, desc, confirmText, onConfirm) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-desc').textContent = desc;
+      const btn = document.getElementById('modal-confirm-btn');
+      btn.textContent = confirmText;
+      pendingModalAction = onConfirm;
+
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      pendingModalAction = null;
+    }
+
+    document.getElementById('modal-confirm-btn').addEventListener('click', () => {
+      if (typeof pendingModalAction === 'function') {
+        pendingModalAction();
+      }
+      closeConfirmModal();
+    });
+
+    // =========================================================================
+    // NAVEGACIÓN DE PESTAÑAS
+    // =========================================================================
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      ['registrar', 'cuadre', 'historial'].forEach(t => {
+        const section = document.getElementById(`tab-${t}`);
+        const navBtn = document.getElementById(`nav-${t}`);
+        if (t === tabName) {
+          section.classList.remove('hidden');
+          navBtn.classList.remove('text-slate-500', 'font-semibold');
+          navBtn.classList.add('text-indigo-600', 'font-extrabold');
+        } else {
+          section.classList.add('hidden');
+          navBtn.classList.remove('text-indigo-600', 'font-extrabold');
+          navBtn.classList.add('text-slate-500', 'font-semibold');
+        }
+      });
+
+      if (tabName === 'cuadre') renderCuadre();
+      if (tabName === 'historial') renderHistorial();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // =========================================================================
+    // LÓGICA DEL FORMULARIO DE VENTA
+    // =========================================================================
+    function selectProduct(productName) {
+      state.selectedProduct = productName;
+
+      // Actualizar estilos visuales de botones de producto
+      document.querySelectorAll('.product-btn').forEach(btn => {
+        const isSelected = btn.dataset.product === productName;
+        if (isSelected) {
+          btn.classList.remove('border-slate-200', 'bg-slate-50/60', 'text-slate-800');
+          btn.classList.add('border-indigo-600', 'bg-indigo-50/90', 'text-indigo-950', 'shadow-xs');
+        } else {
+          btn.classList.remove('border-indigo-600', 'bg-indigo-50/90', 'text-indigo-950', 'shadow-xs');
+          btn.classList.add('border-slate-200', 'bg-slate-50/60', 'text-slate-800');
+        }
+      });
+
+      // Mostrar u ocultar etiquetas rápidas de Colchón inflable
+      const colchonBox = document.getElementById('colchon-tags-box');
+      if (productName === 'Colchón inflable') {
+        colchonBox.classList.remove('hidden');
+      } else {
+        colchonBox.classList.add('hidden');
+      }
+
+      // Cargar precio unitario referencial
+      const unitPrice = state.prices[productName] ?? 0;
+      document.getElementById('unit-price-input').value = unitPrice > 0 ? unitPrice : '';
+      document.getElementById('selected-unit-price-badge').textContent = `${formatBs(unitPrice)} c/u`;
+
+      recalculateTotal();
+    }
+
+    function setQuickObs(tagText) {
+      const obsInput = document.getElementById('obs-input');
+      const current = obsInput.value.trim();
+      if (!current) {
+        obsInput.value = tagText;
+      } else if (!current.includes(tagText)) {
+        obsInput.value = `${tagText} - ${current}`;
+      }
+      obsInput.focus();
+    }
+
+    function setQty(val) {
+      const clean = Math.max(1, Math.min(999, parseInt(val, 10) || 1));
+      state.quantity = clean;
+      document.getElementById('qty-input').value = clean;
+      highlightQuickQty(clean);
+      recalculateTotal();
+    }
+
+    function changeQty(delta) {
+      setQty(state.quantity + delta);
+    }
+
+    function onQtyInputChange() {
+      const raw = document.getElementById('qty-input').value;
+      if (raw === '') {
+        state.quantity = 0;
+        highlightQuickQty(0);
+        recalculateTotal();
+        return;
+      }
+      const parsed = Math.max(1, Math.min(999, parseInt(raw, 10) || 1));
+      state.quantity = parsed;
+      highlightQuickQty(parsed);
+      recalculateTotal();
+    }
+
+    function highlightQuickQty(qty) {
+      document.querySelectorAll('.quick-qty-btn').forEach(btn => {
+        const btnQty = parseInt(btn.dataset.qty, 10);
+        if (btnQty === qty) {
+          btn.classList.remove('bg-slate-100', 'text-slate-700');
+          btn.classList.add('bg-indigo-600', 'text-white', 'shadow-xs');
+        } else {
+          btn.classList.remove('bg-indigo-600', 'text-white', 'shadow-xs');
+          btn.classList.add('bg-slate-100', 'text-slate-700');
+        }
+      });
+    }
+
+    function recalculateTotal() {
+      const qtyInputVal = parseInt(document.getElementById('qty-input').value, 10);
+      const qty = isNaN(qtyInputVal) || qtyInputVal < 1 ? 0 : qtyInputVal;
+      const unitPrice = parseFloat(document.getElementById('unit-price-input').value) || 0;
+      const total = qty * unitPrice;
+
+      const formatted = formatBs(total);
+      document.getElementById('live-total-display').textContent = formatted;
+      document.getElementById('submit-btn-amount').textContent = formatted;
+    }
+
+    function selectPayment(paymentMethod) {
+      state.selectedPayment = paymentMethod;
+      document.querySelectorAll('.payment-btn').forEach(btn => {
+        const method = btn.dataset.payment;
+        const meta = PAYMENTS_META[method];
+        btn.className = 'payment-btn flex flex-col items-center justify-center py-3.5 px-2 rounded-2xl border-2 transition active:scale-[0.97] ';
+        if (method === paymentMethod) {
+          btn.className += meta.activeClass;
+        } else {
+          btn.className += 'border-slate-200 bg-slate-50 text-slate-700';
+        }
+      });
+    }
+
+    function registerSale() {
+      const qty = parseInt(document.getElementById('qty-input').value, 10);
+      const unitPrice = parseFloat(document.getElementById('unit-price-input').value);
+      const obs = document.getElementById('obs-input').value.trim();
+
+      if (!qty || qty < 1) {
+        showToast('Cantidad inválida', 'Ingresa al menos 1 unidad o turno.', '⚠️');
+        document.getElementById('qty-input').focus();
+        return;
+      }
+
+      if (isNaN(unitPrice) || unitPrice <= 0) {
+        showToast('Falta el precio en Bs', 'Ingresa un precio unitario mayor a 0.', '⚠️');
+        document.getElementById('unit-price-input').focus();
+        return;
+      }
+
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', hour12: true });
+      const dateStr = now.toLocaleDateString('es-VE');
+      const total = Number((qty * unitPrice).toFixed(2));
+
+      const newSale = {
+        id: Date.now(),
+        date: dateStr,
+        time: timeStr,
+        product: state.selectedProduct,
+        quantity: qty,
+        unitPrice: Number(unitPrice.toFixed(2)),
+        total: total,
+        payment: state.selectedPayment,
+        obs: obs
+      };
+
+      state.sales.unshift(newSale);
+      saveSales();
+      updateGlobalIndicators();
+
+      // Confirmación visual
+      showToast(
+        `¡Venta registrada! +${formatBs(total)}`,
+        `${qty}x ${state.selectedProduct} • ${state.selectedPayment}`,
+        PRODUCTS_META[state.selectedProduct]?.icon || '✅'
+      );
+
+      // Limpiar para el siguiente cliente manteniendo el producto o volviendo a valores listos
+      setQty(1);
+      document.getElementById('obs-input').value = '';
+      // Restablecer precio referencial del producto seleccionado por si se editó manualmente
+      const refPrice = state.prices[state.selectedProduct] ?? 0;
+      document.getElementById('unit-price-input').value = refPrice > 0 ? refPrice : '';
+      recalculateTotal();
+    }
+
+    // =========================================================================
+    // ACTUALIZACIÓN DE PRECIOS E INDICADORES GLOBALES
+    // =========================================================================
+    function syncPriceLabels() {
+      Object.keys(PRODUCTS_META).forEach(prod => {
+        const price = state.prices[prod] ?? 0;
+        const cardLabel = document.querySelector(`[data-price-label="${prod}"]`);
+        if (cardLabel) cardLabel.textContent = formatBs(price);
+
+        const configInput = document.querySelector(`[data-price-config="${prod}"]`);
+        if (configInput && document.activeElement !== configInput) {
+          configInput.value = price;
+        }
+      });
+
+      const currentPrice = state.prices[state.selectedProduct] ?? 0;
+      document.getElementById('selected-unit-price-badge').textContent = `${formatBs(currentPrice)} c/u`;
+    }
+
+    function updateSavedPrice(productName, rawValue) {
+      const val = parseFloat(rawValue);
+      state.prices[productName] = isNaN(val) || val < 0 ? 0 : Number(val.toFixed(2));
+      savePrices();
+      syncPriceLabels();
+
+      // Si es el producto actualmente seleccionado en el formulario, actualizar su input
+      if (state.selectedProduct === productName) {
+        document.getElementById('unit-price-input').value = state.prices[productName] > 0 ? state.prices[productName] : '';
+        recalculateTotal();
+      }
+    }
+
+    function updateGlobalIndicators() {
+      const grandTotal = state.sales.reduce((acc, s) => acc + s.total, 0);
+      document.getElementById('header-total-bs').textContent = formatBs(grandTotal);
+
+      const badge = document.getElementById('nav-badge-count');
+      if (state.sales.length > 0) {
+        badge.textContent = state.sales.length;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // RENDERIZADO DE PESTAÑA 2: CUADRE DEL DÍA
+    // =========================================================================
+    function renderCuadre() {
+      const grandTotal = state.sales.reduce((acc, s) => acc + s.total, 0);
+      const totalUnits = state.sales.reduce((acc, s) => acc + s.quantity, 0);
+
+      document.getElementById('cuadre-grand-total').textContent = formatBs(grandTotal);
+      document.getElementById('cuadre-total-units').textContent = totalUnits;
+      document.getElementById('cuadre-tx-count').textContent =
+        state.sales.length === 1 ? '1 venta registrada hoy' : `${state.sales.length} ventas registradas hoy`;
+
+      // 1. Renderizar Métodos de Pago
+      const paymentsContainer = document.getElementById('cuadre-payments-list');
+      paymentsContainer.innerHTML = Object.keys(PAYMENTS_META).map(method => {
+        const meta = PAYMENTS_META[method];
+        const sum = state.sales
+          .filter(s => s.payment === method)
+          .reduce((acc, s) => acc + s.total, 0);
+        const pct = grandTotal > 0 ? Math.round((sum / grandTotal) * 100) : 0;
+
+        return `
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">${meta.icon}</span>
+                <span class="font-bold text-sm text-slate-800">${method}</span>
+              </div>
+              <div class="text-right">
+                <span class="font-extrabold text-sm text-slate-900">${formatBs(sum)}</span>
+                <span class="text-[11px] font-bold text-slate-400 ml-1">(${pct}%)</span>
+              </div>
+            </div>
+            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div class="${meta.barColor} h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 2. Renderizar Productos / Servicios
+      const productsContainer = document.getElementById('cuadre-products-list');
+      productsContainer.innerHTML = Object.keys(PRODUCTS_META).map(prod => {
+        const meta = PRODUCTS_META[prod];
+        const matching = state.sales.filter(s => s.product === prod);
+        const qtySum = matching.reduce((acc, s) => acc + s.quantity, 0);
+        const bsSum = matching.reduce((acc, s) => acc + s.total, 0);
+        const pct = grandTotal > 0 ? Math.round((bsSum / grandTotal) * 100) : 0;
+
+        return `
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-lg shrink-0">${meta.icon}</span>
+                <div class="truncate">
+                  <span class="font-bold text-sm text-slate-800 block truncate">${prod}</span>
+                  <span class="text-[11px] font-semibold text-slate-500">${qtySum} ${prod === 'Colchón inflable' ? 'turnos' : 'vendidos'}</span>
+                </div>
+              </div>
+              <div class="text-right shrink-0 ml-2">
+                <span class="font-extrabold text-sm text-slate-900 block">${formatBs(bsSum)}</span>
+                <span class="text-[11px] font-bold text-slate-400">${pct}% del total</span>
+              </div>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="${meta.color} h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function copyWhatsAppSummary() {
+      const today = new Date().toLocaleDateString('es-VE');
+      const grandTotal = state.sales.reduce((acc, s) => acc + s.total, 0);
+      const totalUnits = state.sales.reduce((acc, s) => acc + s.quantity, 0);
+
+      let lines = [
+        `📊 *CUADRE DE CAJA - ${today}*`,
+        `────────────────────`,
+        `*POR PRODUCTO / SERVICIO:*`
+      ];
+
+      Object.keys(PRODUCTS_META).forEach(prod => {
+        const meta = PRODUCTS_META[prod];
+        const matching = state.sales.filter(s => s.product === prod);
+        const qty = matching.reduce((acc, s) => acc + s.quantity, 0);
+        const bs = matching.reduce((acc, s) => acc + s.total, 0);
+        lines.push(`${meta.icon} ${prod} (${qty}): *${formatBs(bs)}*`);
+      });
+
+      lines.push(`────────────────────`);
+      lines.push(`*POR MÉTODO DE PAGO:*`);
+
+      Object.keys(PAYMENTS_META).forEach(method => {
+        const meta = PAYMENTS_META[method];
+        const bs = state.sales
+          .filter(s => s.payment === method)
+          .reduce((acc, s) => acc + s.total, 0);
+        lines.push(`${meta.icon} ${method}: *${formatBs(bs)}*`);
+      });
+
+      lines.push(`────────────────────`);
+      lines.push(`💰 *TOTAL GENERAL (${totalUnits} unid): ${formatBs(grandTotal)}*`);
+
+      const textToCopy = lines.join('
+');
+
+      // Uso de textarea + document.execCommand('copy') para compatibilidad total en móviles e iframes
+      const tempTextArea = document.createElement('textarea');
+      tempTextArea.value = textToCopy;
+      tempTextArea.style.position = 'fixed';
+      tempTextArea.style.left = '-9999px';
+      document.body.appendChild(tempTextArea);
+      tempTextArea.select();
+      tempTextArea.setSelectionRange(0, 99999);
+
+      try {
+        document.execCommand('copy');
+        showToast('Resumen copiado', 'Listo para pegar en WhatsApp.', '📋');
+      } catch (err) {
+        showToast('No se pudo copiar', 'Intenta nuevamente.', '⚠️');
+      } finally {
+        document.body.removeChild(tempTextArea);
+      }
+    }
+
+    // =========================================================================
+    // RENDERIZADO DE PESTAÑA 3: HISTORIAL Y PRECIOS
+    // =========================================================================
+    function renderHistorial() {
+      syncPriceLabels();
+      const container = document.getElementById('sales-history-list');
+      document.getElementById('history-count-badge').textContent = state.sales.length;
+
+      if (state.sales.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 px-4">
+            <span class="text-4xl block mb-2">🧾</span>
+            <p class="font-bold text-sm text-slate-700">Aún no hay ventas registradas</p>
+            <p class="text-xs text-slate-400 mt-1">Usa la pestaña "Registrar Venta" para empezar a cobrar.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.sales.map(sale => {
+        const prodMeta = PRODUCTS_META[sale.product] || { icon: '📦' };
+        const payMeta = PAYMENTS_META[sale.payment] || { badgeBg: 'bg-slate-100 text-slate-700 border-slate-200' };
+
+        return `
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+            <div class="flex items-start gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-xl shrink-0">
+                ${prodMeta.icon}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-extrabold text-sm text-slate-900">${sale.quantity}x ${escapeHTML(sale.product)}</span>
+                  <span class="text-[11px] font-semibold text-slate-400">• ${escapeHTML(sale.time)}</span>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap mt-1">
+                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${payMeta.badgeBg}">
+                    ${escapeHTML(sale.payment)}
+                  </span>
+                  ${sale.obs ? `<span class="text-[11px] font-medium text-slate-500 truncate max-w-[160px]">📝 ${escapeHTML(sale.obs)}</span>` : ''}
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="text-right">
+                <span class="font-black text-sm text-slate-900 block">${formatBs(sale.total)}</span>
+                <span class="text-[10px] text-slate-400 font-medium">${formatNumberClean(sale.unitPrice)} c/u</span>
+              </div>
+              <button type="button" onclick="confirmDeleteSale(${sale.id})" aria-label="Eliminar venta"
+                class="w-9 h-9 rounded-xl bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 flex items-center justify-center transition active:scale-90">
+                ✕
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function confirmDeleteSale(saleId) {
+      const sale = state.sales.find(s => s.id === saleId);
+      if (!sale) return;
+
+      openConfirmModal(
+        '¿Eliminar esta venta?',
+        `Se borrará el registro de ${sale.quantity}x ${sale.product} por ${formatBs(sale.total)}.`,
+        'Sí, eliminar',
+        () => {
+          state.sales = state.sales.filter(s => s.id !== saleId);
+          saveSales();
+          updateGlobalIndicators();
+          renderHistorial();
+          showToast('Venta eliminada', 'El cuadre se ha actualizado.', '🗑️');
+        }
+      );
+    }
+
+    function confirmClearDay() {
+      if (state.sales.length === 0) {
+        showToast('Registro vacío', 'No hay ventas para limpiar.', 'ℹ️');
+        return;
+      }
+
+      openConfirmModal(
+        '¿Cerrar día y borrar ventas?',
+        `Se eliminarán las ${state.sales.length} ventas registradas hoy. Te recomendamos exportar el Excel primero.`,
+        'Sí, limpiar todo',
+        () => {
+          state.sales = [];
+          saveSales();
+          updateGlobalIndicators();
+          renderHistorial();
+          showToast('Caja reiniciada', 'Lista para una nueva jornada.', '✨');
+        }
+      );
+    }
+
+    // =========================================================================
+    // EXPORTACIÓN A EXCEL (.CSV CON BOM UTF-8 Y PUNTO Y COMA)
+    // =========================================================================
+    function exportToCSV() {
+      if (state.sales.length === 0) {
+        showToast('Sin datos para exportar', 'Registra al menos una venta primero.', '⚠️');
+        return;
+      }
+
+      // Separador ";" ideal para Excel en español + BOM UTF-8 para tildes y ñ
+      const headers = ['N°', 'Fecha', 'Hora', 'Producto / Servicio', 'Cantidad', 'Precio Unitario (Bs)', 'Total (Bs)', 'Método de Pago', 'Referencia / Observación'];
+      const rows = [headers.join(';')];
+
+      // Orden cronológico ascendente para el reporte
+      const chronological = [...state.sales].reverse();
+
+      chronological.forEach((s, index) => {
+        const cleanObs = (s.obs || '').replace(/;/g, ',').replace(/[
+]+/g, ' ');
+        const row = [
+          index + 1,
+          s.date,
+          s.time,
+          s.product,
+          s.quantity,
+          s.unitPrice.toFixed(2).replace('.', ','),
+          s.total.toFixed(2).replace('.', ','),
+          s.payment,
+          cleanObs
+        ];
+        rows.push(row.join(';'));
+      });
+
+      // Agregar bloque de resumen al final del archivo
+      const grandTotal = chronological.reduce((acc, s) => acc + s.total, 0);
+      rows.push('');
+      rows.push('RESUMEN POR MÉTODO DE PAGO;Monto (Bs)');
+      Object.keys(PAYMENTS_META).forEach(method => {
+        const sum = chronological.filter(s => s.payment === method).reduce((acc, s) => acc + s.total, 0);
+        rows.push(`${method};${sum.toFixed(2).replace('.', ',')}`);
+      });
+      rows.push(`TOTAL GENERAL;${grandTotal.toFixed(2).replace('.', ',')}`);
+
+      const csvContent = '﻿' + rows.join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const dateSlug = new Date().toISOString().slice(0, 10);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Cuadre_Caja_${dateSlug}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      showToast('Archivo descargado', `Cuadre_Caja_${dateSlug}.csv`, '📥');
+    }
+
+    // =========================================================================
+    // INICIALIZACIÓN
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      // Mostrar fecha actual formateada
+      const now = new Date();
+      document.getElementById('header-date').textContent = now.toLocaleDateString('es-VE', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short'
+      });
+
+      loadState();
+      syncPriceLabels();
+      selectProduct('Perro caliente');
+      setQty(1);
+      selectPayment('Efectivo');
+      updateGlobalIndicators();
+    });
+  </script>
+</body>
+</html>
